@@ -23,7 +23,7 @@ The sum is a convolution, so it can be computed in the frequency domain instead:
 
 The cost becomes $O(NM)$, where $M$ is the number of frequencies. In matrix form, this replaces the $N \times N$ kernel matrix with a rank-$M$ factorization.
 
-The usual choice of frequencies is a large uniform grid, fixed in advance. **This project asks how many frequencies a density actually needs, which ones, and where they should live.** It uses tools from adapted time–frequency analysis (Coifman–Meyer–Wickerhauser):
+The usual choice of frequencies is a large uniform grid, fixed in advance. **This project asks how many frequencies a density actually needs and how to choose them** It uses tools from adapted time–frequency analysis (Coifman–Meyer–Wickerhauser):
 - entropy as an effective number of coefficients
 - keeping the largest coefficients
 - the statistical best basis
