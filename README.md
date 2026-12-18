@@ -1,58 +1,57 @@
-**Adaptive frequency sets for Hartley-domain kernel density estimation**
+# Feature maps for local density estimation
 
-Course project for *Harmonic Analysis on Graphs and Applications to Empirical Modeling* (Yale, Fall 2026, Prof. Ronald R. Coifman).
+Course project for *Harmonic Analysis on Graphs and Applications to Empirical Modeling* (Math 7100, Yale, Fall 2026, Prof. Ronald R. Coifman). Sofia Bonazzola.
 
-> **Status:** in progress.
-
----
+The project is built around A. Rahimi and B. Recht, *Random features for large-scale kernel machines* (NeurIPS 2007). The report is [`report/report.md`](report/report.md), and the proofs and further experiments are in [`report/appendix.md`](report/appendix.md).
 
 ## The idea
 
-To compute **local density** at every point of a point cloud, where $\chi$ is a kernel that tappers off the contribution of further away points.
+To cluster a point cloud, CLUE computes a **local density** at every point, where the kernel $k$ tapers off the contribution of points further away:
 
 $$
-\rho_i = \sum_j w_j\, \chi(\mathbf x_i - \mathbf x_j).
+\rho_i = \sum_j w_j\, k(\mathbf x_i - \mathbf x_j), \qquad \text{i.e.} \quad \boldsymbol\rho = K\mathbf w .
 $$
 
-However, this method of pairwise point differences is expensive for dense datasets.
+This sum is expensive for dense data. A feature map $z:\mathbb R^d\to\mathbb R^D$ with $k(\mathbf x-\mathbf y)\approx z(\mathbf x)^\top z(\mathbf y)$ replaces the $N\times N$ kernel matrix by a product of two thin matrices:
 
-The sum is a convolution, so it can be computed in the frequency domain instead:
-1. Transform the point cloud (here with the real-valued Hartley transform).
-2. Multiply by the kernel's spectrum.
-3. Transform back.
+$$
+\boldsymbol\rho \approx Z\,(Z^\top\mathbf w), \qquad \text{cost } O(ND).
+$$
 
-The cost becomes $O(NM)$, where $M$ is the number of frequencies. In matrix form, this replaces the $N \times N$ kernel matrix with a rank-$M$ factorization.
+The question is how small $D$ can be before CLUE finds the wrong clusters. I compare four maps:
 
-The usual choice of frequencies is a large uniform grid, fixed in advance. **This project asks how many frequencies a density actually needs and how to choose them** It uses tools from adapted time–frequency analysis (Coifman–Meyer–Wickerhauser):
-- entropy as an effective number of coefficients
-- keeping the largest coefficients
-- the statistical best basis
-- best-basis search over adaptive partitions
+| Feature map | How it is built |
+|---|---|
+| Full square grid | waves at a square grid of frequencies (the method of my earlier URTC paper) |
+| Trimmed grid | the same lattice, keeping the frequencies where the kernel's spectrum is largest |
+| Random Fourier features | waves at random frequencies drawn from the kernel's spectrum (Rahimi and Recht, Algorithm 1) |
+| Random binning | random grids, where two points match if they share a cell (Rahimi and Recht, Algorithm 2) |
 
-## Scope
+## Results
 
-**Setting:** 2D point clouds (the benchmark datasets distributed with [CLUEstering](https://github.com/cms-patatrack/CLUEstering)); Gaussian and flat kernels; Python/NumPy prototype. Cost is reported as operation counts. Runtime is checked by plugging the chosen frequencies into the existing C++ CLUEstering code.
+- With $2^{10}$ random binning features CLUE finds the 20 clusters on every file, from 4,096 to 1,048,576 points. It only works for some kernels, and I use the $L^1$-Laplacian.
+- Both grids find the 20 clusters on every file with $2^{14}$ features, for the Gaussian too.
+- With random Fourier features CLUE finds between 396 and 746 clusters on the main file. Their error depends on the energy of the whole dataset, so it is worst at the low-density points. Even the best way of drawing the frequencies only makes it 1.4 to 1.5 times smaller.
 
-**Core questions**
+## How to run
 
-1. **How many frequencies?** Measure the information in the density (energy maps, entropy), and separate the two things that set the count:
-   - *the kernel:* a smooth kernel's spectrum decays fast, so it needs few frequencies; a hard edge decays slowly and rings when cut off (Gibbs)
-   - *the data:* how the point cloud's energy spreads across frequencies
-2. **Which frequencies?** Compare ways of choosing one global frequency set, by density error vs. number of frequencies:
+Needs Python 3.12 or later.
 
-   | Method | Frequency set |
-   |---|---|
-   | Uniform grid | the baseline's fixed grid |
-   | Tuned grid | spacing from the no-aliasing condition, cutoff from the kernel's spectral decay |
-   | Per-dataset top energy | each dataset's largest coefficients (an oracle: the best possible selection) |
-   | Ensemble top energy | chosen once on training datasets, reused on new ones (statistical best basis) |
-   | Random | sampled from the kernel's spectrum (Bochner; Gaussian kernel only) |
+```bash
+make install   # install the pinned packages
+make all       # download the data, run the tests and every experiment, draw the figures (~45 min on 12 cores)
+```
 
+Each experiment can also be run by itself, for example `make exp-c`. Experiment D and the figures need Experiment A first. The numbers go to `results/` and the figures to `figures/`. The seeds are fixed, so reruns give the same results.
 
-## References
+## Files
 
-- R. R. Coifman, Y. Meyer, M. V. Wickerhauser, "Wavelet analysis and signal processing," in *Wavelets and Their Applications*, Jones and Bartlett, 1992.
-- R. R. Coifman, M. V. Wickerhauser, "Entropy-based algorithms for best basis selection," *IEEE Trans. Inf. Theory* 38(2), 1992.
-- M. Rovere et al., "CLUE: A fast parallel clustering algorithm for high granularity calorimeters in high-energy physics," *Frontiers in Big Data* 3, 2020.
-- L. Greengard, J. Strain, "The fast Gauss transform," *SIAM J. Sci. Stat. Comput.* 12(1), 1991.
-- A. Rahimi, B. Recht, "Random features for large-scale kernel machines," *NeurIPS*, 2007.
+- `featuremaps/` the code: kernels, grids, the four maps, the predicted errors, CLUE and the figures
+- `experiments/` one script per experiment
+- `tests/` checks, e.g. both variance formulas against 3,000 simulated runs
+- `report/` the report and its appendix
+
+## Data
+
+`make data` downloads the 2D benchmark files from [CLUEstering](https://github.com/cms-patatrack/CLUEstering) (commit `da64b90`). The main file is `data_32768.csv`, the one CLUEstering uses in its own tests. CLUE is written again in `featuremaps/clue.py`, because CLUEstering cannot take a density from outside.
+
